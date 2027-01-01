@@ -61,6 +61,8 @@ public static partial class PlayerAiMod
     private static string _lastWaitNote = string.Empty;
     private static ulong _shownCards;
     private static long _shownCardsSinceMs;
+    private static ulong _autoDecisionKey;
+    private static long _autoDecisionSinceMs;
     private static readonly Dictionary<string, CardModel?> UnknownCardModels = new(StringComparer.Ordinal);
     private static readonly NeutralEvaluation Neutral = new();
     private static bool _spireHooksInstalled;
@@ -268,6 +270,7 @@ public static partial class PlayerAiMod
         _lastSpireDispatchedHash = 0;
         _lastSpireDispatchedAction = -1;
         _lastSpireDispatchedAtMs = 0;
+        _autoDecisionKey = 0;
         ForgetViewedCardReward();
         SkippedCardRewards.Clear();
         _skippedPacksCheckedAt = 0;
@@ -278,6 +281,30 @@ public static partial class PlayerAiMod
         Neutral.Reset();
         Assist.CurrentSelection = null;
         _overlay?.ResetEvaluation();
+    }
+
+    // The automatic delay starts when its decision becomes visible, not when the previous action was taken:
+    // the action queue can be quiet while the draw animation is still playing.
+    private static bool AutoDecisionDelayElapsed(ulong key, long nowMs, float delaySec)
+    {
+        if (key == 0)
+        {
+            key = 1;
+        }
+        if (key != _autoDecisionKey)
+        {
+            _autoDecisionKey = key;
+            _autoDecisionSinceMs = nowMs;
+            return false;
+        }
+        return nowMs - _autoDecisionSinceMs >= (long)(delaySec * 1000f);
+    }
+
+    private static ulong AutoDecisionPickSalt(Decision decision)
+    {
+        return decision.Context is CardSelectContext csc
+            ? (ulong)(uint)csc.Picked.Count * 0x9E3779B97F4A7C15UL
+            : 0UL;
     }
 
     private static void ForgetViewedCardReward()
@@ -987,6 +1014,7 @@ public static partial class PlayerAiMod
 
         if (scan.State == ScanState.Busy)
         {
+            _autoDecisionKey = 0;
             long now = clock.ElapsedMilliseconds;
             bool auto = _mode == AiModMode.AutoFullRun
                 || (_mode == AiModMode.AutoCombat && CombatManager.Instance?.IsInProgress == true);
@@ -1073,6 +1101,11 @@ public static partial class PlayerAiMod
                 preview: scan.Preview);
 
             long autoNowMs = clock.ElapsedMilliseconds;
+            ulong autoStepKey = scan.Decision.ShapeHash()
+                ^ ((ulong)scan.AutoIndex << 32)
+                ^ AutoDecisionPickSalt(scan.Decision)
+                ^ 0xA5A5A5A5A5A5A5A5UL;
+            bool autoStepDelayElapsed = AutoDecisionDelayElapsed(autoStepKey, autoNowMs, delaySec);
             bool waitAfterAutoVote = ActionQueueActivityClassifier.ShouldWaitAfterLocalCoopVote(
                 isMultiplayer,
                 IsCoopVoteAction(scan.Decision, scan.AutoIndex),
@@ -1081,13 +1114,15 @@ public static partial class PlayerAiMod
             bool allowAutoStep = shouldAutoAct
                 && !waitAfterAutoVote
                 && !SaveLoadTracker.IsInSettleGrace(autoNowMs)
-                && actionTimer.Elapsed.TotalSeconds >= delaySec;
+                && actionTimer.Elapsed.TotalSeconds >= delaySec
+                && autoStepDelayElapsed;
             if (!scan.Preview && (allowAutoStep || _stepOnceRequested))
             {
                 SaveLoadSnapshot autoGen = CaptureSaveLoadSnapshot();
                 _stepOnceRequested = false;
                 _pendingManualActionId = -1;
                 actionTimer.Restart();
+                _autoDecisionKey = 0;
                 await ExecuteSpireNetActionAsync(scan.Decision, scan.AutoIndex, scan.LocalSeat, autoGen);
             }
             return true;
@@ -1261,6 +1296,11 @@ public static partial class PlayerAiMod
         bool isDup = frameHash == _lastSpireDispatchedHash
             && chosen == _lastSpireDispatchedAction
             && (nowMs - _lastSpireDispatchedAtMs) < 1500;
+        ulong autoKey = frameHash
+            ^ ((ulong)(uint)Math.Max(chosen, 0) << 32)
+            ^ AutoDecisionPickSalt(scan.Decision)
+            ^ 0x5A5A5A5A5A5A5A5AUL;
+        bool autoDelayElapsed = AutoDecisionDelayElapsed(autoKey, nowMs, delaySec);
         bool waitAfterVote = chosen >= 0 && chosen < scan.Decision.Actions.Count
             && ActionQueueActivityClassifier.ShouldWaitAfterLocalCoopVote(
                 isMultiplayer,
@@ -1271,6 +1311,7 @@ public static partial class PlayerAiMod
             && !waitAfterVote
             && !SaveLoadTracker.IsInSettleGrace(nowMs)
             && actionTimer.Elapsed.TotalSeconds >= delaySec
+            && autoDelayElapsed
             && !isDup;
 
         if (chosen >= 0
@@ -1282,6 +1323,7 @@ public static partial class PlayerAiMod
             _stepOnceRequested = false;
             _pendingManualActionId = -1;
             actionTimer.Restart();
+            _autoDecisionKey = 0;
             _lastSpireDispatchedHash = frameHash;
             _lastSpireDispatchedAction = chosen;
             _lastSpireDispatchedAtMs = nowMs;
