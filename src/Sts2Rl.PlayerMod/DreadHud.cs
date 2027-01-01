@@ -27,6 +27,8 @@ internal sealed class HudSettings
     public const int MaxRows = 5;
     public static readonly float[] Scales = { 0.8f, 0.9f, 1.0f, 1.1f, 1.25f, 1.4f, 1.6f };
 
+    public const int MaxLook = 10;
+
     public bool Collapsed { get; set; }
     /// <summary>Upper right corner of the panel, measured from the upper right corner of the screen; null = where it belongs.</summary>
     public float? Right { get; set; }
@@ -34,6 +36,8 @@ internal sealed class HudSettings
     public int Scale { get; set; } = 2;
     public int Rows { get; set; } = 3;
     public int Speed { get; set; } = HudPreferences.DefaultDelayPresetIndex;
+    /// <summary>Seconds full auto leaves a choice outside of fights on the screen; 0 = as fast as in fights.</summary>
+    public int Look { get; set; } = 2;
     /// <summary>Frames and percentages on the cards and buttons of the game.</summary>
     public bool Marks { get; set; } = true;
     /// <summary>The next best choices get a small percentage too.</summary>
@@ -51,6 +55,7 @@ internal sealed class HudSettings
         catch (JsonException) { s = new HudSettings(); }
         s.Scale = Math.Clamp(s.Scale, 0, Scales.Length - 1);
         s.Rows = Math.Clamp(s.Rows, 1, MaxRows);
+        s.Look = Math.Clamp(s.Look, 0, MaxLook);
         s.Speed = HudPreferences.NormalizeDelayPresetIndex(s.Speed);
         return s;
     }
@@ -268,6 +273,7 @@ internal sealed class DreadHud
     private void BuildOptions(Control page)
     {
         Switch(page, T.Ui("NextRun"), () => _set.NextRun, v => _set.NextRun = v);
+        Stepper(page, T.Ui("Look"), () => _set.Look == 0 ? T.Ui("LookOff") : string.Format(T.Ui("Seconds"), _set.Look), d => _set.Look = Math.Clamp(_set.Look + d, 0, HudSettings.MaxLook));
         Switch(page, T.Ui("Marks"), () => _set.Marks, v => { _set.Marks = v; RenderMarks(); });
         Switch(page, T.Ui("Others"), () => _set.Others, v => { _set.Others = v; RenderMarks(); });
         Switch(page, T.Ui("Forecast"), () => _set.Forecast, v => { _set.Forecast = v; RenderMarks(); });
@@ -519,6 +525,7 @@ internal sealed class DreadHud
     // ---------------------------------------------------------------- what the mod tells the overlay
 
     public bool StartsNextRun => _set.NextRun;
+    public int LookSeconds => _set.Look;
 
     public void SaveDelayPresetIndex(int index)
     {

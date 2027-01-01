@@ -901,6 +901,36 @@ public static partial class PlayerAiMod
         };
     }
 
+    private static readonly Stopwatch ChoiceClock = new(); // since the options on the screen could first be taken
+    private static int _choiceKey;
+
+    // Outside of fights full auto has its own pace, or the choices flash by.
+    private static float LookSeconds(float delaySec) => _overlay is { LookSeconds: > 0 and var s } ? s : delaySec;
+
+    private static bool LookedLongEnough(Decision decision, bool inCombat, bool single, Stopwatch actionTimer, float delaySec)
+    {
+        var key = new HashCode();
+        key.Add(decision.Kind);
+        foreach (var action in decision.Actions)
+        {
+            key.Add(action.Verb);
+        }
+        int now = key.ToHashCode();
+        if (!ChoiceClock.IsRunning || now != _choiceKey)
+        {
+            _choiceKey = now;
+            ChoiceClock.Restart();
+        }
+        double waited = actionTimer.Elapsed.TotalSeconds;
+        if (inCombat)
+        {
+            return waited >= delaySec;
+        }
+        // Taking rewards and screens with nothing to choose need less time; an event's text is there to be read.
+        bool brief = _overlay is { LookSeconds: > 0 } && (decision.Kind == DecisionKind.Reward || (single && decision.Kind != DecisionKind.Event));
+        return Math.Min(waited, ChoiceClock.Elapsed.TotalSeconds) >= LookSeconds(delaySec) * (brief ? 0.5 : 1);
+    }
+
     private static async Task<bool> TryStepSpireNetAsync(
         Stopwatch actionTimer,
         Stopwatch clock,
@@ -991,7 +1021,8 @@ public static partial class PlayerAiMod
             bool auto = _mode == AiModMode.AutoFullRun
                 || (_mode == AiModMode.AutoCombat && CombatManager.Instance?.IsInProgress == true);
             bool step = _stepOnceRequested && _pendingManualActionId < 0;
-            if ((step || (auto && actionTimer.Elapsed.TotalSeconds >= delaySec))
+            ChoiceClock.Reset(); // the time to look starts when the screen is ready
+            if ((step || (auto && actionTimer.Elapsed.TotalSeconds >= (CombatManager.Instance?.IsInProgress == true ? delaySec : LookSeconds(delaySec) / 2)))
                 && !SaveLoadTracker.IsInSettleGrace(now)
                 && TryAdvanceNonDecisionUi(now, atOnce: step))
             {
@@ -1073,6 +1104,7 @@ public static partial class PlayerAiMod
                 preview: scan.Preview);
 
             long autoNowMs = clock.ElapsedMilliseconds;
+            bool autoLooked = LookedLongEnough(scan.Decision, isInCombatDecision, single: true, actionTimer, delaySec);
             bool waitAfterAutoVote = ActionQueueActivityClassifier.ShouldWaitAfterLocalCoopVote(
                 isMultiplayer,
                 IsCoopVoteAction(scan.Decision, scan.AutoIndex),
@@ -1081,7 +1113,7 @@ public static partial class PlayerAiMod
             bool allowAutoStep = shouldAutoAct
                 && !waitAfterAutoVote
                 && !SaveLoadTracker.IsInSettleGrace(autoNowMs)
-                && actionTimer.Elapsed.TotalSeconds >= delaySec;
+                && autoLooked;
             if (!scan.Preview && (allowAutoStep || _stepOnceRequested))
             {
                 SaveLoadSnapshot autoGen = CaptureSaveLoadSnapshot();
@@ -1267,10 +1299,11 @@ public static partial class PlayerAiMod
                 IsCoopVoteAction(scan.Decision, chosen),
                 HasLocalSeatVoted(scan.Decision, scan.LocalSeat),
                 manualStepRequested: stepNow);
+        bool looked = LookedLongEnough(scan.Decision, isInCombatDecision, single: false, actionTimer, delaySec);
         bool allowAutoDispatch = shouldAutoAct
             && !waitAfterVote
             && !SaveLoadTracker.IsInSettleGrace(nowMs)
-            && actionTimer.Elapsed.TotalSeconds >= delaySec
+            && looked
             && !isDup;
 
         if (chosen >= 0

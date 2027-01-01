@@ -25,7 +25,7 @@ You do not have to build anything to play:
 4. Start the game. The first time it asks "Load Mods?". Choose "Load Mods": the game closes, and the mod is there when you open it again.
 5. Start a run with the Ironclad. The panel is at the top right.
 
-It starts in Advice mode: it recommends and leaves the clicking to you. F7 plays one step, F8 changes the mode, F9 the speed, F10 folds or opens the panel. SpireAdvisor and sts2-ai use the same keys; if you have one of them as well, keep only one on in the game's Mod Settings.
+It starts in Advice mode: it recommends and leaves the clicking to you. F7 plays one step, F8 changes the mode, F9 the speed in fights (the pause outside fights is in the settings), F10 folds or opens the panel. SpireAdvisor and sts2-ai use the same keys; if you have one of them as well, keep only one on in the game's Mod Settings.
 
 With mods on, the game uses a separate copy of your saves; the normal ones stay as they are. To update, delete the old `Sts2SpireSpirit` folder before you put in the new one. To uninstall, delete that folder.
 

@@ -19,7 +19,7 @@ Both models played the same 10,000 seeds in each mode. Game version v0.115.0, no
 [*] [b]Auto run[/b]: it plays everything. Turn on the switch for the next run in the settings and it goes on with the same character and mode.
 [*] F10 folds the panel down to a gold-framed win rate button in the top bar; click it to unfold. Drag the panel to move it, double-click to put it back.
 [/list]
-Keys: F7 one move, F8 mode, F9 speed, F10 fold or unfold.
+Keys: F7 one move, F8 mode, F9 speed in fights, F10 fold or unfold. How long auto run pauses outside fights is in the settings.
 
 [h2]Before you subscribe[/h2]
 [list]

@@ -3,7 +3,7 @@
   "name": "塔灵 Spire Spirit",
   "author": "Roushelfy",
   "description": "会打牌的 AI：给出每一步的建议，也能自动打完整局。这一版是铁甲战士，恐惧模式和标准模式 A10 都能用。| An AI that suggests every move or plays the whole run. Ironclad for now, in Dread and Standard (A10). Based on sts2-ai (lithegreat, GPL-3.0) and SpireNet / spire-advisor (YuuLuo, MIT).",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "has_pck": false,
   "has_dll": true,
   "extra_dlls": [
